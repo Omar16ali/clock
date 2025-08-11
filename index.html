@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ساعة ذكية</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body {
+      background-color: #121212;
+      color: #fff;
+      transition: background-color 0.3s, color 0.3s;
+    }
+    .light-mode {
+      background-color: #f8f9fa;
+      color: #212529;
+    }
+    .container {
+      padding: 30px 15px;
+    }
+    .clock-box {
+      background: linear-gradient(135deg, #2c3e50, #34495e);
+      color: #f1c40f;
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.6);
+      transition: background 0.3s, color 0.3s;
+    }
+    .light-mode .clock-box {
+      background: linear-gradient(135deg, #ffffff, #e0e0e0);
+      color: #212529;
+    }
+    .clock-time {
+      font-size: 3rem;
+      font-weight: bold;
+    }
+    .clock-date {
+      font-size: 1rem;
+      color: #ccc;
+    }
+    .light-mode .clock-date {
+      color: #555;
+    }
+    input, select {
+      margin-bottom: 10px;
+    }
+    .section-title {
+      font-weight: bold;
+      font-size: 1.2rem;
+      margin: 20px 0 10px;
+    }
+    @media (max-width: 576px) {
+      .clock-time { font-size: 2rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="clock-box text-center">
+    <div class="clock-time" id="clock">12:00:00 AM</div>
+    <div class="clock-date" id="date">29 June 2025</div>
+
+    <!-- المنطقة الزمنية -->
+    <div>
+      <label class="form-label section-title">🌍 المنطقة الزمنية:</label>
+      <select id="timezone" class="form-select">
+        <option value="Africa/Cairo">🇪🇬 مصر</option>
+        <option value="Asia/Riyadh">🇸🇦 السعودية</option>
+        <option value="Europe/London">🇬🇧 لندن</option>
+        <option value="Asia/Tokyo">🇯🇵 طوكيو</option>
+        <option value="America/New_York">🇺🇸 نيويورك</option>
+      </select>
+    </div>
+
+    <!-- مؤقت -->
+    <div class="section-title">⏱️ مؤقت بالدقائق:</div>
+    <input type="number" id="timer-min" class="form-control" placeholder="أدخل الدقائق">
+    <button onclick="startTimer()" class="btn btn-primary w-100">ابدأ المؤقت</button>
+    <button onclick="cancelTimer()" class="btn btn-outline-danger w-100 mt-1 d-none" id="cancel-timer">إلغاء المؤقت</button>
+    <div id="timer-result" class="mt-2"></div>
+
+    <!-- عد تنازلي -->
+    <div class="section-title">📉 عد تنازلي حتى:</div>
+    <input type="datetime-local" id="countdown-target" class="form-control">
+    <button onclick="startCountdown()" class="btn btn-danger w-100">ابدأ العد التنازلي</button>
+    <button onclick="cancelCountdown()" class="btn btn-outline-danger w-100 mt-1 d-none" id="cancel-countdown">إلغاء العد التنازلي</button>
+    <div id="countdown-result" class="mt-2"></div>
+
+    <!-- منبه -->
+    <div class="section-title">🔔 منبه عند:</div>
+    <input type="time" id="alarm-time" class="form-control">
+    <button onclick="setAlarm()" class="btn btn-warning w-100">ضبط المنبه</button>
+    <button onclick="cancelAlarm()" class="btn btn-outline-danger w-100 mt-1 d-none" id="cancel-alarm">إلغاء المنبه</button>
+    <div id="alarm-result" class="mt-2"></div>
+
+    <button class="btn btn-outline-light w-100 mt-4" onclick="toggleTheme()" id="theme-btn">تغيير إلى الوضع الفاتح</button>
+  </div>
+</div>
+
+<audio id="alarm-sound" src="https://www.soundjay.com/button/beep-07.wav" preload="auto"></audio>
+
+<script>
+  let selectedZone = "Africa/Cairo";
+  let alarmSet = null;
+  let timerInterval = null;
+  let countdownInterval = null;
+
+  function playSound() {
+    const sound = document.getElementById("alarm-sound");
+    sound.pause();
+    sound.currentTime = 0;
+    sound.play();
+  }
+
+  function updateClock() {
+    const now = new Date();
+    const time = now.toLocaleTimeString('en-US', { timeZone: selectedZone, hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const date = now.toLocaleDateString('en-US', { timeZone: selectedZone, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    document.getElementById('clock').textContent = time;
+    document.getElementById('date').textContent = date;
+
+    const currentTime = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: selectedZone });
+    if (alarmSet === currentTime) {
+      playSound();
+      document.getElementById("alarm-result").textContent = "🔔 الوقت المحدد الآن!";
+      cancelAlarm();
+    }
+  }
+
+  function toggleTheme() {
+    document.body.classList.toggle('light-mode');
+    const btn = document.getElementById("theme-btn");
+    btn.textContent = document.body.classList.contains('light-mode') ? "تغيير إلى الوضع الداكن" : "تغيير إلى الوضع الفاتح";
+  }
+
+  document.getElementById('timezone').addEventListener('change', (e) => {
+    selectedZone = e.target.value;
+    updateClock();
+  });
+
+  // مؤقت
+  function startTimer() {
+    const mins = parseInt(document.getElementById('timer-min').value);
+    if (isNaN(mins) || mins <= 0) return;
+    let seconds = mins * 60;
+    const display = document.getElementById('timer-result');
+    const cancelBtn = document.getElementById('cancel-timer');
+    cancelBtn.classList.remove('d-none');
+    clearInterval(timerInterval);
+
+    timerInterval = setInterval(() => {
+      if (seconds <= 0) {
+        clearInterval(timerInterval);
+        display.textContent = "⏰ انتهى الوقت!";
+        playSound();
+        cancelBtn.classList.add('d-none');
+      } else {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        display.textContent = `${m}:${s < 10 ? '0' + s : s}`;
+        seconds--;
+      }
+    }, 1000);
+  }
+
+  function cancelTimer() {
+    clearInterval(timerInterval);
+    document.getElementById('timer-result').textContent = "❌ تم إلغاء المؤقت.";
+    document.getElementById('cancel-timer').classList.add('d-none');
+  }
+
+  // عد تنازلي
+  function startCountdown() {
+    const target = new Date(document.getElementById('countdown-target').value);
+    if (!target) return;
+    const display = document.getElementById('countdown-result');
+    const cancelBtn = document.getElementById('cancel-countdown');
+    cancelBtn.classList.remove('d-none');
+    clearInterval(countdownInterval);
+
+    countdownInterval = setInterval(() => {
+      const now = new Date();
+      const diff = target - now;
+      if (diff <= 0) {
+        clearInterval(countdownInterval);
+        display.textContent = "📢 انتهى العد التنازلي!";
+        playSound();
+        cancelBtn.classList.add('d-none');
+      } else {
+        const hrs = Math.floor(diff / (1000 * 60 * 60));
+        const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const secs = Math.floor((diff % (1000 * 60)) / 1000);
+        display.textContent = `${hrs} ساعة ${mins} دقيقة ${secs} ثانية`;
+      }
+    }, 1000);
+  }
+
+  function cancelCountdown() {
+    clearInterval(countdownInterval);
+    document.getElementById('countdown-result').textContent = "❌ تم إلغاء العد التنازلي.";
+    document.getElementById('cancel-countdown').classList.add('d-none');
+  }
+
+  // منبه
+  function setAlarm() {
+    const time = document.getElementById('alarm-time').value;
+    if (time) {
+      alarmSet = time;
+      document.getElementById("alarm-result").textContent = `✅ تم ضبط المنبه على ${time}`;
+      document.getElementById("cancel-alarm").classList.remove('d-none');
+    }
+  }
+
+  function cancelAlarm() {
+    alarmSet = null;
+    document.getElementById("alarm-result").textContent = "❌ تم إلغاء المنبه.";
+    document.getElementById("cancel-alarm").classList.add('d-none');
+  }
+
+  setInterval(updateClock, 1000);
+  updateClock();
+</script>
+
+</body>
+</html>
